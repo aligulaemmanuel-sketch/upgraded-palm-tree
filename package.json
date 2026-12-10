@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "start": "node api/server.js",
-    "deploy:migrate": "prisma db push",
+    "deploy:migrate": "prisma db push --skip-generate",
     "api:dev": "node --watch api/server.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
