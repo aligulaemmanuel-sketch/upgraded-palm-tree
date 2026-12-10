@@ -154,6 +154,24 @@ app.post('/api/auth/register', async (request, response) => {
     addAudit('USER_REGISTERED', 'User', user.id, user.id)
     response.status(201).json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
+    if (error?.code === 'P2021' || error?.code === 'P1001' || error?.code === 'P1003') {
+      if (demoUsers.some(existing => existing.email === parsed.data.email.toLowerCase())) {
+        return response.status(409).json({ error: 'An account already exists for this email' })
+      }
+      const passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id })
+      const user = {
+        id: crypto.randomUUID(),
+        fullName: parsed.data.fullName,
+        email: parsed.data.email.toLowerCase(),
+        phone: parsed.data.phone,
+        passwordHash,
+        role: 'USER',
+        createdAt: new Date(),
+      }
+      demoUsers.push(user)
+      addAudit('USER_REGISTERED_OFFLINE_FALLBACK', 'User', user.id, user.id, { database: 'unavailable' })
+      return response.status(201).json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role }, persistence: 'session-only' })
+    }
     console.error(error)
     response.status(500).json({ error: 'Unable to create account' })
   }
@@ -179,6 +197,17 @@ app.post('/api/auth/login', async (request, response) => {
     addAudit('USER_LOGIN', 'User', user.id, user.id)
     response.json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
+    if (error?.code === 'P2021' || error?.code === 'P1001' || error?.code === 'P1003') {
+      const fallbackUser = demoUsers.find(existing => existing.email === parsed.data.email.toLowerCase())
+      if (!fallbackUser || !(await argon2.verify(fallbackUser.passwordHash, parsed.data.password))) {
+        return response.status(401).json({ error: 'Account is not available in session-only mode. Create an account again.' })
+      }
+      if (parsed.data.role && fallbackUser.role !== parsed.data.role) {
+        return response.status(403).json({ error: `This account is registered as ${fallbackUser.role}, not ${parsed.data.role}` })
+      }
+      addAudit('USER_LOGIN_OFFLINE_FALLBACK', 'User', fallbackUser.id, fallbackUser.id, { database: 'unavailable' })
+      return response.json({ token: createToken(fallbackUser), user: { id: fallbackUser.id, fullName: fallbackUser.fullName, email: fallbackUser.email, role: fallbackUser.role }, persistence: 'session-only' })
+    }
     console.error(error)
     response.status(500).json({ error: 'Unable to complete login' })
   }

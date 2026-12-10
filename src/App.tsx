@@ -87,6 +87,7 @@ function App() {
   const [sessionUser, setSessionUser] = useState<{ id: string; fullName: string; email: string; role: string } | null>(() => {
     try { return JSON.parse(localStorage.getItem('resq-session-user') || 'null') } catch { return null }
   })
+  const [landingOpen, setLandingOpen] = useState(() => !localStorage.getItem('resq-session-user'))
   const prefersReducedMotion = useReducedMotion()
   const [toast, setToast] = useState('')
   const [online, setOnline] = useState(navigator.onLine)
@@ -291,6 +292,7 @@ function App() {
       localStorage.setItem('resq-session-token', result.token)
       localStorage.setItem('resq-session-user', JSON.stringify(result.user))
       setSessionUser(result.user)
+      setLandingOpen(false)
       setAuthOpen(false)
       setAuthPassword('')
       notify(authMode === 'signup' ? 'Account created' : 'Signed in')
@@ -398,6 +400,8 @@ function App() {
     localStorage.removeItem('resq-session-token')
     localStorage.removeItem('resq-session-user')
     setSessionUser(null)
+    setLandingOpen(true)
+    setView('dashboard')
     notify('Signed out')
   }
 
@@ -521,6 +525,10 @@ function App() {
 
   return (
     <div className="app-shell">
+      {landingOpen && <section className="landing-screen">
+        <header className="landing-header"><div className="brand"><div className="brand-mark"><span /></div><div><strong>ResQ</strong><small>KENYA</small></div></div><div className="landing-actions"><button onClick={() => openAuth('signin')}>Sign in</button><button className="landing-primary" onClick={() => openAuth('signup')}>Create account</button></div></header>
+        <main className="landing-main"><motion.div className="landing-copy" initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} transition={{duration:.45}}><p className="eyebrow">EMERGENCY RESPONSE PLATFORM</p><h1>Help is closer<br />than you think.</h1><p>Request emergency support, find verified contacts, and access first aid while help is on the way.</p><div className="landing-buttons"><button className="landing-primary" onClick={() => openAuth('signup')}>Get started</button><button onClick={() => openAuth('signin')}>Sign in</button></div></motion.div><motion.div className="landing-signal" initial={{opacity:0,scale:.94}} animate={{opacity:1,scale:1}} transition={{duration:.55}}><div className="landing-signal-ring"><button onClick={() => openAuth('signup')}><strong>SOS</strong><small>REQUEST HELP</small></button></div><div className="landing-note"><span></span><div><small>Emergency ready</small><strong>112 · 999 · 922</strong></div></div></motion.div></main>
+      </section>}
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="brand"><div className="brand-mark"><span /></div><div><strong>ResQ</strong><small>KENYA</small></div></div>
         <nav className="nav">
