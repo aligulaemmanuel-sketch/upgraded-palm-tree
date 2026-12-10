@@ -46,7 +46,7 @@ Do not commit real database passwords or API keys.
 
 ## 4. Build and migration behavior
 
-The initial Render build pushes the Prisma schema to Supabase. The build command is:
+The initial Supabase schema is applied manually or through a one-off Render migration job. The build command is:
 
 ```sh
 npm install && npm run db:generate && npm run build && npm run deploy:migrate
