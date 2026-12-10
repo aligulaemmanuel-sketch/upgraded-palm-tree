@@ -154,6 +154,10 @@ In Google Cloud:
 
 Without a key, the app retains its visual preview map and clearly labels it as a preview.
 
+## Deployment
+
+For Render and Supabase PostgreSQL setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## API endpoints
 
 ### Public

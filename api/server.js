@@ -5,6 +5,13 @@ import jwt from 'jsonwebtoken'
 import { z } from 'zod'
 import { createServer } from 'node:http'
 import { Server } from 'socket.io'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { existsSync } from 'node:fs'
+
+const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
+const projectDirectory = path.resolve(serverDirectory, '..')
+const distDirectory = path.join(projectDirectory, 'dist')
 
 const jwtSecret = process.env.JWT_SECRET || 'resq-development-secret-change-in-production'
 const demoUsers = []
@@ -367,6 +374,14 @@ app.get('/api/audit-logs', requireAuth, requireRole('DISPATCHER', 'ADMIN'), (_re
 })
 
 io.on('connection', socket => socket.emit('connection:ready', { status: 'connected' }))
+
+if (existsSync(distDirectory)) {
+  app.use(express.static(distDirectory, { maxAge: '1h' }))
+  app.use((request, response, next) => {
+    if (request.method !== 'GET' || request.path.startsWith('/api') || request.path.includes('.')) return next()
+    response.sendFile(path.join(distDirectory, 'index.html'))
+  })
+}
 
 const port = Number(process.env.PORT || 4000)
 httpServer.listen(port, () => console.log(`ResQ API listening on http://127.0.0.1:${port}`))

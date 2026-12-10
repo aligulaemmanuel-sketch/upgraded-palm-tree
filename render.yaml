@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: resq-kenya
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run db:generate && npm run build && npm run deploy:migrate
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: VITE_API_URL
+        value: ""
+      - key: VITE_GOOGLE_MAPS_API_KEY
+        sync: false

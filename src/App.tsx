@@ -10,8 +10,9 @@ import {
   Menu, Navigation, Phone, Search, ShieldAlert, Siren, UserRound, X,
 } from 'lucide-react'
 
-const facilities = [
-  ...majorHospitals.map((hospital, index) => ({
+const apiBaseUrl = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://127.0.0.1:4000')
+
+const facilities = [  ...majorHospitals.map((hospital, index) => ({
     name: hospital.name,
     type: 'Hospital',
     address: `${hospital.address} · ${hospital.county}`,
@@ -157,7 +158,7 @@ function App() {
     const loadWeather = async () => {
       setWeatherLoading(true)
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'
+        const apiUrl = apiBaseUrl
         const proxyResponse = await fetch(`${apiUrl}/api/weather?county=${encodeURIComponent(selectedCounty)}`)
         if (proxyResponse.ok) {
           const proxy = await proxyResponse.json()
@@ -213,7 +214,7 @@ function App() {
       const queued = await offlineDb.queuedIncidents.toArray()
       for (const incident of queued) {
         try {
-          const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'}/api/incidents`, {
+          const response = await fetch(`${apiBaseUrl}/api/incidents`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -263,7 +264,7 @@ function App() {
   const submitAuth = async () => {
     setAuthLoading(true)
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'
+      const baseUrl = apiBaseUrl
       if (authMode === 'recovery') {
         const recoveryResponse = await fetch(`${baseUrl}/api/auth/recovery`, {
           method: 'POST',
@@ -321,7 +322,7 @@ function App() {
     const token = localStorage.getItem('resq-session-token')
     if (token) {
       try {
-        await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'}/api/verifications`, {
+        await fetch(`${apiBaseUrl}/api/verifications`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ type: verificationType, name: verificationName.trim(), phone: verificationPhone.trim(), county: verificationCounty, note: verificationNote.trim() }),
@@ -339,7 +340,7 @@ function App() {
     const token = localStorage.getItem('resq-session-token')
     if (token) {
       try {
-        await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'}/api/verifications/${id}/status`, {
+        await fetch(`${apiBaseUrl}/api/verifications/${id}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ status }),
@@ -356,7 +357,7 @@ function App() {
     if (!token) return openAuth('signin')
     if (newPassword.length < 12) return notify('New password must contain at least 12 characters')
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'}/api/auth/password`, {
+      const response = await fetch(`${apiBaseUrl}/api/auth/password`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ currentPassword, newPassword }),
@@ -453,7 +454,7 @@ function App() {
     }
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:4000'}/api/incidents`, {
+      const response = await fetch(`${apiBaseUrl}/api/incidents`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
