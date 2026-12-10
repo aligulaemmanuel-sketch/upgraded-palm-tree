@@ -1,0 +1,12 @@
+{
+  "name": "ResQ Kenya",
+  "short_name": "ResQ",
+  "description": "Emergency response and first-aid assistance interface",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f8fa",
+  "theme_color": "#c91f35",
+  "categories": ["health", "medical", "utilities"]
+}

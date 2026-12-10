@@ -1,0 +1,281 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  RESPONDER
+  DISPATCHER
+  ADMIN
+}
+
+enum EmergencyStatus {
+  RECEIVED
+  PENDING_DISPATCH
+  AMBULANCE_ASSIGNED
+  RESPONDING
+  ARRIVED
+  PATIENT_HANDOVER
+  CLOSED
+}
+
+enum EmergencyCategory {
+  ACCIDENT
+  FIRE
+  MEDICAL
+  SECURITY
+  MISSING_PERSON
+  DISASTER
+}
+
+enum AmbulanceAvailability {
+  AVAILABLE
+  ASSIGNED
+  OFFLINE
+  OUT_OF_SERVICE
+}
+
+enum NotificationChannel {
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model User {
+  id             String            @id @default(cuid())
+  email          String            @unique
+  phone          String            @unique
+  passwordHash   String
+  fullName       String
+  role           UserRole          @default(USER)
+  bloodGroup     String?
+  allergies      String[]
+  medicalNotes   String?
+  mfaEnabled     Boolean           @default(false)
+  mfaSecretEncrypted String?
+  consentVersion String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  contacts       EmergencyContact[]
+  incidents      EmergencyIncident[]
+  responder      Responder?
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+}
+
+model EmergencyContact {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  relation  String
+  verified  Boolean  @default(false)
+  consent   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  createdAt DateTime @default(now())
+}
+
+model County {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  subCounties SubCounty[]
+  hospitals  Hospital[]
+}
+
+model SubCounty {
+  id       String  @id @default(cuid())
+  name     String
+  county   County  @relation(fields: [countyId], references: [id], onDelete: Cascade)
+  countyId String
+
+  @@unique([countyId, name])
+}
+
+model EmergencyIncident {
+  id         String            @id @default(cuid())
+  category   EmergencyCategory
+  details    String?
+  status     EmergencyStatus    @default(RECEIVED)
+  reference  String            @unique
+  latitude   Float?
+  longitude  Float?
+  landmark   String?
+  photoDataUrl String?
+  consentLocation Boolean  @default(false)
+  retentionAt DateTime?
+  user       User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId     String?
+  dispatches Dispatch[]
+  statusHistory IncidentStatusHistory[]
+  locations  Location[]
+  notifications Notification[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+model IncidentStatusHistory {
+  id         String            @id @default(cuid())
+  status     EmergencyStatus
+  recordedAt DateTime          @default(now())
+  actorId    String?
+  incident   EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  incidentId String
+}
+
+model Location {
+  id         String            @id @default(cuid())
+  latitude   Float
+  longitude  Float
+  accuracy   Float?
+  landmark   String?
+  createdAt  DateTime          @default(now())
+  incident   EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  incidentId String
+}
+
+model AmbulanceProvider {
+  id        String      @id @default(cuid())
+  name      String
+  phone     String
+  address   String?
+  verified  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  ambulances Ambulance[]
+}
+
+model Ambulance {
+  id          String                 @id @default(cuid())
+  registration String                @unique
+  unitName    String
+  availability AmbulanceAvailability @default(AVAILABLE)
+  latitude    Float?
+  longitude   Float?
+  provider    AmbulanceProvider      @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  providerId  String
+  responders  Responder[]
+  dispatches  Dispatch[]
+  tracking    Tracking[]
+}
+
+model Responder {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String
+  qualification String?
+  active       Boolean  @default(true)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId       String?  @unique
+  ambulance    Ambulance? @relation(fields: [ambulanceId], references: [id], onDelete: SetNull)
+  ambulanceId  String?
+  dispatches   Dispatch[]
+}
+
+model Hospital {
+  id          String                 @id @default(cuid())
+  name        String
+  phone       String?
+  address     String?
+  latitude    Float?
+  longitude   Float?
+  verified    Boolean                @default(false)
+  county      County?                @relation(fields: [countyId], references: [id], onDelete: SetNull)
+  countyId    String?
+  units       HospitalEmergencyUnit[]
+}
+
+model HospitalEmergencyUnit {
+  id            String   @id @default(cuid())
+  name          String
+  unitType      String
+  availableBeds Int      @default(0)
+  phone         String?
+  hospital      Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  hospitalId    String
+}
+
+model Dispatch {
+  id         String            @id @default(cuid())
+  status     EmergencyStatus   @default(PENDING_DISPATCH)
+  assignedAt DateTime?
+  arrivedAt  DateTime?
+  handedOverAt DateTime?
+  closedAt   DateTime?
+  incident   EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  incidentId String
+  ambulance  Ambulance?         @relation(fields: [ambulanceId], references: [id], onDelete: SetNull)
+  ambulanceId String?
+  responder  Responder?         @relation(fields: [responderId], references: [id], onDelete: SetNull)
+  responderId String?
+  tracking   Tracking[]
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+model Tracking {
+  id         String    @id @default(cuid())
+  latitude   Float
+  longitude  Float
+  speed      Float?
+  heading    Float?
+  recordedAt DateTime  @default(now())
+  ambulance  Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+  ambulanceId String
+  dispatch   Dispatch? @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  dispatchId String?
+}
+
+model FirstAidGuide {
+  id          String   @id @default(cuid())
+  title       String
+  category    String
+  summary     String
+  instructions Json
+  warningSigns String[]
+  english     Boolean  @default(true)
+  kiswahili   Boolean  @default(false)
+  reviewedBy  String?
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id         String             @id @default(cuid())
+  channel    NotificationChannel
+  status     NotificationStatus @default(QUEUED)
+  recipient  String
+  subject    String?
+  message    String
+  providerId String?
+  error      String?
+  user       User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId     String?
+  incident   EmergencyIncident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  incidentId String?
+  createdAt  DateTime           @default(now())
+  sentAt     DateTime?
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorId   String?
+  createdAt DateTime @default(now())
+}
