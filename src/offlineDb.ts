@@ -6,6 +6,7 @@ export type QueuedIncident = {
   details: string
   latitude: number | null
   longitude: number | null
+  landmark?: string | null
   consentLocation: boolean
   photoDataUrl?: string
   createdAt: string

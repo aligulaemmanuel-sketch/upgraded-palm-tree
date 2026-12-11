@@ -335,7 +335,7 @@ app.post('/api/auth/reset', async (request, response) => {
 })
 
 app.post('/api/incidents', async (request, response) => {
-  const { category, details, latitude, longitude, consentLocation, photoDataUrl } = request.body
+  const { category, details, latitude, longitude, consentLocation, photoDataUrl, landmark } = request.body
   const allowedCategories = ['MEDICAL', 'ACCIDENT', 'ROAD_ACCIDENT', 'Fire', 'FIRE', 'SECURITY', 'MISSING_PERSON', 'DISASTER']
 
   if (!category || !allowedCategories.includes(category)) return response.status(400).json({ error: 'A valid emergency category is required' })
@@ -355,6 +355,7 @@ app.post('/api/incidents', async (request, response) => {
           details: typeof details === 'string' ? details.slice(0, 2000) : null,
           latitude: latitudeValue,
           longitude: longitudeValue,
+          landmark: typeof landmark === 'string' ? landmark.trim().slice(0, 300) || null : null,
           consentLocation: consentLocation !== false,
           photoDataUrl: typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/') ? photoDataUrl.slice(0, 7000000) : null,
           userId: authenticatedUser?.sub || null,
@@ -368,6 +369,7 @@ app.post('/api/incidents', async (request, response) => {
         id: crypto.randomUUID(), category: normalizedCategory,
         details: typeof details === 'string' ? details.slice(0, 2000) : null,
         latitude: latitudeValue, longitude: longitudeValue, status: 'RECEIVED', reference,
+        landmark: typeof landmark === 'string' ? landmark.trim().slice(0, 300) || null : null,
         photoDataUrl: typeof photoDataUrl === 'string' ? photoDataUrl : undefined,
         ownerId: authenticatedUser?.sub || null,
         createdAt: new Date(), updatedAt: new Date(),

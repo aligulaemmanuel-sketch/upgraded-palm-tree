@@ -92,6 +92,9 @@ function App() {
   const [selectedType, setSelectedType] = useState('')
   const [incidentDetails, setIncidentDetails] = useState('')
   const [incidentPhoto, setIncidentPhoto] = useState<string | undefined>()
+  const [incidentLandmark, setIncidentLandmark] = useState('')
+  const [shareGpsForIncident, setShareGpsForIncident] = useState(true)
+  const [gpsNotice, setGpsNotice] = useState('')
   const [selectedAid, setSelectedAid] = useState<string | null>(null)
   const [aidStep, setAidStep] = useState(0)
   const [capturedAidImages, setCapturedAidImages] = useState<Record<string, string>>({})
@@ -532,17 +535,32 @@ function App() {
     let latitude: number | null = null
     let longitude: number | null = null
 
-    if (navigator.geolocation) {
+    if (shareGpsForIncident && navigator.geolocation) {
       try {
         const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 })
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            maximumAge: 60_000,
+            timeout: 15_000,
+          })
         })
         latitude = position.coords.latitude
         longitude = position.coords.longitude
-      } catch {
-        notify('Location unavailable; submitting incident details only')
+        setGpsNotice('Device location added to this report.')
+      } catch (error) {
+        const locationError = error as GeolocationPositionError
+        const notice = locationError.code === 1
+          ? 'Location permission is off. Enter a nearby landmark below or submit without GPS.'
+          : locationError.code === 3
+            ? 'GPS timed out. Enter a nearby landmark below or submit without GPS.'
+            : 'Device location is unavailable. Enter a nearby landmark below or submit without GPS.'
+        setGpsNotice(notice)
       }
-    }
+    } else if (shareGpsForIncident && !navigator.geolocation) {
+      setGpsNotice('This browser does not support GPS. Enter a nearby landmark below.')
+    } else {
+      setGpsNotice('GPS sharing is off. Only your typed location description will be included.')
+      }
 
     try {
       const response = await fetch(`${apiBaseUrl}/api/incidents`, {
@@ -556,7 +574,8 @@ function App() {
           details: incidentDetails,
           latitude,
           longitude,
-          consentLocation: latitude !== null && longitude !== null,
+          landmark: incidentLandmark.trim() || null,
+          consentLocation: shareGpsForIncident && latitude !== null && longitude !== null,
           photoDataUrl: incidentPhoto,
         }),
       })
@@ -566,6 +585,8 @@ function App() {
       setSosOpen(false)
       setIncidentDetails('')
       setIncidentPhoto(undefined)
+      setIncidentLandmark('')
+      setGpsNotice('')
       setSelectedType('')
       notify(`Emergency report recorded: ${result.incident.reference}`)
     } catch {
@@ -575,7 +596,8 @@ function App() {
         details: incidentDetails,
         latitude,
         longitude,
-        consentLocation: latitude !== null && longitude !== null,
+        landmark: incidentLandmark.trim() || null,
+        consentLocation: shareGpsForIncident && latitude !== null && longitude !== null,
         photoDataUrl: incidentPhoto,
         createdAt: new Date().toISOString(),
       }
@@ -704,7 +726,7 @@ function App() {
 
       {authOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false) }}><motion.div className="auth-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={20} /></button><div className="brand auth-brand"><div className="brand-mark"><span /></div><div><strong>ResQ</strong><small>KENYA</small></div></div>{authMode !== 'reset' && <div className="auth-tabs"><button className={authMode === 'signin' ? 'active' : ''} onClick={() => setAuthMode('signin')}>Sign in</button><button className={authMode === 'signup' ? 'active' : ''} onClick={() => setAuthMode('signup')}>Create account</button></div>}<h2>{authMode === 'signin' ? 'Welcome back' : authMode === 'signup' ? 'Create your ResQ account' : authMode === 'reset' ? 'Choose a new password' : 'Recover account'}</h2>{authMode === 'signin' && <><label>Account type<select value={authRole} onChange={(event) => setAuthRole(event.target.value as 'USER' | 'DISPATCHER' | 'RESPONDER' | 'ADMIN')}><option value="USER">Public user</option><option value="DISPATCHER">Dispatcher</option><option value="RESPONDER">Ambulance responder</option><option value="ADMIN">Super administrator</option></select></label><p className="role-access-note">{authRole === 'USER' ? 'Access personal SOS, medical profile and emergency history.' : authRole === 'DISPATCHER' ? 'Access incident operations and dispatch management.' : authRole === 'RESPONDER' ? 'Access assigned ambulance response workflows.' : 'Access providers, users, counties and system audit logs.'}</p></>}{authMode === 'signup' && <><label>Full name<input value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="Emmanuel Asuva" /></label><label>Phone number<input value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} placeholder="2547..." /></label></>}{authMode !== 'reset' && <label>Email address<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com" /></label>}{(authMode === 'signin' || authMode === 'signup') && <label>Password<div className="password-input-wrap"><input type={authPasswordVisible ? 'text' : 'password'} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder={authMode === 'signup' ? 'At least 12 characters' : 'Your password'} /><button type="button" aria-label={authPasswordVisible ? 'Hide password' : 'Show password'} onClick={() => setAuthPasswordVisible(value => !value)}>{authPasswordVisible ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>}{authMode === 'reset' && <><label>New password<div className="password-input-wrap"><input type={resetPasswordVisible ? 'text' : 'password'} value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} placeholder="At least 12 characters" /><button type="button" aria-label={resetPasswordVisible ? 'Hide password' : 'Show password'} onClick={() => setResetPasswordVisible(value => !value)}>{resetPasswordVisible ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><label>Confirm new password<input type="password" value={resetPasswordConfirm} onChange={(event) => setResetPasswordConfirm(event.target.value)} placeholder="Repeat new password" /></label></>}<button className="confirm-sos" disabled={authLoading} onClick={submitAuth}>{authLoading ? 'Please wait...' : authMode === 'signin' ? 'Sign in' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Reset password' : 'Send reset link'}</button>{authMode === 'signin' && <button className="auth-recovery" onClick={() => setAuthMode('recovery')}>Forgot password?</button>}<small className="auth-security">Passwords are hashed with Argon2id; reset links expire after 30 minutes.</small></motion.div></div>}
 
-      {sosOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSosOpen(false) }}><motion.div className="sos-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setSosOpen(false)}><X size={20} /></button><div className="modal-alert-icon">!</div><p className="eyebrow">NEW EMERGENCY REPORT</p><h2>What happened?</h2><div className="incident-types">{['Medical emergency', 'Road accident', 'Fire', 'Security threat'].map(type => <button key={type} className={selectedType === type ? 'selected' : ''} onClick={() => setSelectedType(type)}>{type}</button>)}</div><textarea value={incidentDetails} onChange={(event) => setIncidentDetails(event.target.value)} placeholder="Add details (optional)" /><label className="capture-button"><Camera size={16} /> Capture incident photo<input type="file" accept="image/*" capture="environment" onChange={(event) => void captureIncidentPhoto(event.target.files?.[0])} /></label>{incidentPhoto && <img className="capture-preview" src={incidentPhoto} alt="Captured incident" />}<button className="confirm-sos" onClick={submitIncident}>Submit emergency report</button><small>Direct emergency calls remain available when immediate help is needed.</small></motion.div></div>}
+      {sosOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSosOpen(false) }}><motion.div className="sos-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setSosOpen(false)}><X size={20} /></button><div className="modal-alert-icon">!</div><p className="eyebrow">NEW EMERGENCY REPORT</p><h2>What happened?</h2><div className="incident-types">{['Medical emergency', 'Road accident', 'Fire', 'Security threat'].map(type => <button key={type} className={selectedType === type ? 'selected' : ''} onClick={() => setSelectedType(type)}>{type}</button>)}</div><textarea value={incidentDetails} onChange={(event) => setIncidentDetails(event.target.value)} placeholder="Add details (optional)" /><label className="consent-row incident-location-consent"><input type="checkbox" checked={shareGpsForIncident} onChange={(event) => setShareGpsForIncident(event.target.checked)} /><span>Share device GPS location with authorized responders</span></label>{gpsNotice && <p className="location-notice">{gpsNotice}</p>}<label className="incident-landmark-label">Nearby landmark or address<input value={incidentLandmark} onChange={(event) => setIncidentLandmark(event.target.value)} placeholder="Building, street, estate, or local landmark" /></label><label className="capture-button"><Camera size={16} /> Capture incident photo<input type="file" accept="image/*" capture="environment" onChange={(event) => void captureIncidentPhoto(event.target.files?.[0])} /></label>{incidentPhoto && <img className="capture-preview" src={incidentPhoto} alt="Captured incident" />}<button className="confirm-sos" onClick={submitIncident}>Submit emergency report</button><small>Direct emergency calls remain available when immediate help is needed.</small></motion.div></div>}
 
       {selectedAid && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedAid(null) }}><motion.div className="sos-modal aid-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setSelectedAid(null)}><X size={20} /></button><p className="eyebrow">FIRST-AID REFERENCE</p><h2>{selectedAid}</h2>{capturedAidImages[selectedAid] ? <img className="aid-modal-image" src={capturedAidImages[selectedAid]} alt={`${selectedAid} captured reference`} /> : <div className="aid-empty"><Camera size={24} /><span>Capture a local reference image</span></div>}<label className="capture-button"><Camera size={16} /> Capture or choose image<input type="file" accept="image/*" capture="environment" onChange={(event) => void captureFirstAidImage(selectedAid, event.target.files?.[0])} /></label><button className="confirm-sos" onClick={() => setSelectedAid(null)}>Close guide</button><small>Captured images support the guide only. Call emergency services immediately when needed.</small></motion.div></div>}
       <div className={`toast ${toast ? 'show' : ''}`}>{toast}</div>
