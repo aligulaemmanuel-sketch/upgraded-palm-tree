@@ -15,6 +15,10 @@ const distDirectory = path.join(projectDirectory, 'dist')
 
 const jwtSecret = process.env.JWT_SECRET || 'resq-development-secret-change-in-production'
 const databaseFallbackCodes = new Set(['P1000', 'P1001', 'P1002', 'P1003', 'P1008', 'P1010', 'P1011', 'P1013', 'P1014', 'P1017', 'P2021', 'P2022'])
+const isDatabaseUnavailable = error => {
+  const message = `${error?.message || ''} ${error?.cause?.message || ''}`
+  return databaseFallbackCodes.has(error?.code) || /ENOTFOUND|tenant\/user .*not found|Can't reach database server/i.test(message)
+}
 const demoUsers = []
 const demoIncidents = []
 const demoAuditLogs = []
@@ -156,7 +160,7 @@ app.post('/api/auth/register', async (request, response) => {
     response.status(201).json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
     if (error?.code === 'P2002') return response.status(409).json({ error: 'An account already exists for this email or phone number' })
-    if (databaseFallbackCodes.has(error?.code)) {
+    if (isDatabaseUnavailable(error)) {
       if (demoUsers.some(existing => existing.email === parsed.data.email.toLowerCase())) {
         return response.status(409).json({ error: 'An account already exists for this email' })
       }
@@ -199,7 +203,7 @@ app.post('/api/auth/login', async (request, response) => {
     addAudit('USER_LOGIN', 'User', user.id, user.id)
     response.json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
-    if (databaseFallbackCodes.has(error?.code)) {
+    if (isDatabaseUnavailable(error)) {
       const fallbackUser = demoUsers.find(existing => existing.email === parsed.data.email.toLowerCase())
       if (!fallbackUser || !(await argon2.verify(fallbackUser.passwordHash, parsed.data.password))) {
         return response.status(401).json({ error: 'Account is not available in session-only mode. Create an account again.' })
