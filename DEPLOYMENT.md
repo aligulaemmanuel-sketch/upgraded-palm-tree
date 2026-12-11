@@ -11,11 +11,11 @@
 Recommended Supabase format:
 
 ```text
-DATABASE_URL=postgresql://postgres:[PASSWORD]@[PROJECT-REF].pooler.supabase.com:6543/postgres?pgbouncer=true&schema=public
-DIRECT_DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres?schema=public
+DATABASE_URL=postgresql://postgres.dnxccqxurczkserjvqxh:[PASSWORD]@aws-1-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true
+DIRECT_DATABASE_URL=postgresql://postgres.dnxccqxurczkserjvqxh:[PASSWORD]@aws-1-eu-west-1.pooler.supabase.com:5432/postgres
 ```
 
-Use IPv6/direct connection credentials according to Supabase's current project settings. If the pooler URL does not work, use the project-provided Session pooler URI.
+These are the project-provided pooler endpoints for the `eu-west-1` Supabase project. `DATABASE_URL` uses transaction pooling for runtime requests; `DIRECT_DATABASE_URL` uses session pooling for Prisma schema changes. Keep the password in Render secrets only.
 
 ## 2. Push the repository
 
