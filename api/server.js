@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken'
 import { z } from 'zod'
 import { createServer } from 'node:http'
 import { Server } from 'socket.io'
+import { createHash, randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
@@ -22,6 +23,7 @@ const isDatabaseUnavailable = error => {
 const demoUsers = []
 const demoIncidents = []
 const demoAuditLogs = []
+const demoPasswordResetTokens = []
 const demoVerificationRecords = [
   { id: 'HN-001', type: 'Hospital', name: 'Aga Khan University Hospital, Nairobi', phone: '+254203366100', county: 'Nairobi', note: 'Public number supplied; confirm emergency unit.', status: 'PENDING', createdAt: new Date() },
   { id: 'AP-001', type: 'Ambulance provider', name: 'E-Plus Medical Services', phone: '+254700395395', county: 'Nairobi', note: 'Vehicle and coverage information required.', status: 'PENDING', createdAt: new Date() },
@@ -250,8 +252,86 @@ app.patch('/api/auth/password', requireAuth, async (request, response) => {
 app.post('/api/auth/recovery', async (request, response) => {
   const parsed = z.object({ email: z.string().email() }).safeParse(request.body)
   if (!parsed.success) return response.status(400).json({ error: 'A valid email address is required' })
-  addAudit('PASSWORD_RECOVERY_REQUESTED', 'User', null, null, { email: parsed.data.email.toLowerCase() })
-  response.json({ status: 'RECOVERY_REQUEST_ACCEPTED' })
+  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+    return response.status(503).json({ error: 'Password reset email is not configured. Configure RESEND_API_KEY and EMAIL_FROM.' })
+  }
+
+  const email = parsed.data.email.toLowerCase()
+  try {
+    const user = prisma
+      ? await prisma.user.findUnique({ where: { email } })
+      : demoUsers.find(existing => existing.email === email)
+
+    if (!user) return response.json({ status: 'RECOVERY_REQUEST_ACCEPTED' })
+
+    const token = randomBytes(32).toString('base64url')
+    const tokenHash = createHash('sha256').update(token).digest('hex')
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000)
+    if (prisma) {
+      await prisma.passwordResetToken.create({ data: { tokenHash, userId: user.id, expiresAt } })
+    } else {
+      demoPasswordResetTokens.push({ tokenHash, userId: user.id, expiresAt, consumedAt: null })
+    }
+
+    const resetUrl = new URL('/', process.env.PUBLIC_APP_URL || `${request.protocol}://${request.get('host')}`)
+    resetUrl.searchParams.set('reset_token', token)
+    const mailResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM,
+        to: [email],
+        subject: 'Reset your ResQ Kenya password',
+        html: `<p>Use this link to reset your ResQ Kenya password. It expires in 30 minutes.</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>If you did not request this, ignore this email.</p>`,
+      }),
+    })
+    if (!mailResponse.ok) {
+      console.error('Password reset email provider returned:', mailResponse.status)
+      return response.status(502).json({ error: 'Could not send the password reset email. Try again later.' })
+    }
+
+    addAudit('PASSWORD_RECOVERY_REQUESTED', 'User', user.id, user.id)
+    response.json({ status: 'RECOVERY_REQUEST_ACCEPTED' })
+  } catch (error) {
+    console.error('Password recovery failed:', error?.code || error?.name || 'unknown error')
+    response.status(503).json({ error: 'Password reset is temporarily unavailable.' })
+  }
+})
+
+app.post('/api/auth/reset', async (request, response) => {
+  const parsed = z.object({ token: z.string().min(20).max(200), newPassword: z.string().min(12).max(128) }).safeParse(request.body)
+  if (!parsed.success) return response.status(400).json({ error: 'A valid reset link and a 12-character password are required.' })
+
+  try {
+    const tokenHash = createHash('sha256').update(parsed.data.token).digest('hex')
+    const now = new Date()
+    const passwordHash = await argon2.hash(parsed.data.newPassword, { type: argon2.argon2id })
+    let userId
+
+    if (prisma) {
+      const reset = await prisma.passwordResetToken.findUnique({ where: { tokenHash } })
+      if (!reset || reset.consumedAt || reset.expiresAt <= now) return response.status(400).json({ error: 'This password reset link is invalid or expired.' })
+      await prisma.$transaction([
+        prisma.user.update({ where: { id: reset.userId }, data: { passwordHash } }),
+        prisma.passwordResetToken.update({ where: { id: reset.id }, data: { consumedAt: now } }),
+      ])
+      userId = reset.userId
+    } else {
+      const reset = demoPasswordResetTokens.find(item => item.tokenHash === tokenHash)
+      if (!reset || reset.consumedAt || reset.expiresAt <= now) return response.status(400).json({ error: 'This password reset link is invalid or expired.' })
+      const user = demoUsers.find(item => item.id === reset.userId)
+      if (!user) return response.status(400).json({ error: 'This password reset link is invalid or expired.' })
+      user.passwordHash = passwordHash
+      reset.consumedAt = now
+      userId = user.id
+    }
+
+    addAudit('PASSWORD_RESET_COMPLETED', 'User', userId, userId)
+    response.json({ status: 'PASSWORD_RESET' })
+  } catch (error) {
+    console.error('Password reset failed:', error?.code || error?.name || 'unknown error')
+    response.status(503).json({ error: 'Password reset is temporarily unavailable.' })
+  }
 })
 
 app.post('/api/incidents', async (request, response) => {

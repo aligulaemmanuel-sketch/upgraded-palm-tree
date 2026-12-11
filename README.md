@@ -22,6 +22,7 @@ ResQ Kenya is a responsive emergency response prototype for Kenya. It includes e
 - Editable medical profile and consent preferences
 - Emergency contact manager with verification status
 - Authenticated password change
+- One-time password reset links (requires Resend sender configuration)
 - Argon2id password hashing
 - JWT sessions and role-based API authorization
 - Prisma/PostgreSQL data model

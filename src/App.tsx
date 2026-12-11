@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
-  Bell, CalendarDays, Camera, ChevronDown, CloudSun, Cross, Flame, HeartPulse, Home, LocateFixed,
+  Bell, CalendarDays, Camera, ChevronDown, CloudSun, Cross, Eye, EyeOff, Flame, HeartPulse, Home, LocateFixed,
   Menu, Navigation, Phone, Search, ShieldAlert, Siren, UserRound, X,
 } from 'lucide-react'
 
@@ -96,15 +96,22 @@ function App() {
   const [aidStep, setAidStep] = useState(0)
   const [capturedAidImages, setCapturedAidImages] = useState<Record<string, string>>({})
   const [authOpen, setAuthOpen] = useState(false)
-  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'recovery'>('signin')
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'recovery' | 'reset'>('signin')
   const [authLoading, setAuthLoading] = useState(false)
   const [authName, setAuthName] = useState('')
   const [authPhone, setAuthPhone] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
+  const [authPasswordVisible, setAuthPasswordVisible] = useState(false)
+  const [resetPasswordVisible, setResetPasswordVisible] = useState(false)
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get('reset_token') || '')
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('')
   const [authRole, setAuthRole] = useState<'USER' | 'DISPATCHER' | 'RESPONDER' | 'ADMIN'>('USER')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [currentPasswordVisible, setCurrentPasswordVisible] = useState(false)
+  const [newPasswordVisible, setNewPasswordVisible] = useState(false)
   const [medicalProfile, setMedicalProfile] = useState(() => {
     try { return JSON.parse(localStorage.getItem('resq-medical-profile') || 'null') || { bloodGroup: '', allergies: '', medicalNotes: '', gpsConsent: true } } catch { return { bloodGroup: '', allergies: '', medicalNotes: '', gpsConsent: true } }
   })
@@ -138,6 +145,13 @@ function App() {
   const [mapReady, setMapReady] = useState(false)
   const [leafletReady, setLeafletReady] = useState(false)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!resetToken) return
+    setAuthMode('reset')
+    setAuthOpen(true)
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [resetToken])
 
   useEffect(() => {
     const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
@@ -311,7 +325,7 @@ function App() {
     window.setTimeout(() => setToast(''), 2600)
   }
 
-  const openAuth = (mode: 'signin' | 'signup' | 'recovery') => {
+  const openAuth = (mode: 'signin' | 'signup' | 'recovery' | 'reset') => {
     setAuthMode(mode)
     setAuthOpen(true)
   }
@@ -330,6 +344,22 @@ function App() {
         notify('Recovery request accepted')
         setAuthLoading(false)
         setAuthOpen(false)
+        return
+      }
+      if (authMode === 'reset') {
+        if (resetPassword !== resetPasswordConfirm) throw new Error('The new passwords do not match.')
+        const resetResponse = await fetch(`${baseUrl}/api/auth/reset`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken, newPassword: resetPassword }),
+        })
+        const resetResult = await resetResponse.json()
+        if (!resetResponse.ok) throw new Error(resetResult.error || 'Unable to reset password')
+        setAuthMode('signin')
+        setResetToken('')
+        setResetPassword('')
+        setResetPasswordConfirm('')
+        notify('Password reset. Sign in with your new password.')
         return
       }
       const body = authMode === 'signup'
@@ -672,7 +702,7 @@ function App() {
         </AnimatePresence>
       </main>
 
-      {authOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false) }}><motion.div className="auth-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={20} /></button><div className="brand auth-brand"><div className="brand-mark"><span /></div><div><strong>ResQ</strong><small>KENYA</small></div></div><div className="auth-tabs"><button className={authMode === 'signin' ? 'active' : ''} onClick={() => setAuthMode('signin')}>Sign in</button><button className={authMode === 'signup' ? 'active' : ''} onClick={() => setAuthMode('signup')}>Create account</button></div><h2>{authMode === 'signin' ? 'Welcome back' : authMode === 'signup' ? 'Create your ResQ account' : 'Recover account'}</h2>{authMode === 'signin' && <label>Account type<select value={authRole} onChange={(event) => setAuthRole(event.target.value as 'USER' | 'DISPATCHER' | 'RESPONDER' | 'ADMIN')}><option value="USER">Public user</option><option value="DISPATCHER">Dispatcher</option><option value="RESPONDER">Ambulance responder</option><option value="ADMIN">Super administrator</option></select></label>}<p className="role-access-note">{authRole === 'USER' ? 'Access personal SOS, medical profile and emergency history.' : authRole === 'DISPATCHER' ? 'Access incident operations and dispatch management.' : authRole === 'RESPONDER' ? 'Access assigned ambulance response workflows.' : 'Access providers, users, counties and system audit logs.'}</p>{authMode === 'signup' && <><label>Full name<input value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="Emmanuel Asuva" /></label><label>Phone number<input value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} placeholder="2547..." /></label></>}<label>Email address<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com" /></label>{authMode !== 'recovery' && <label>Password<input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder={authMode === 'signup' ? 'At least 12 characters' : 'Your password'} /></label>}<button className="confirm-sos" disabled={authLoading} onClick={submitAuth}>{authLoading ? 'Please wait...' : authMode === 'signin' ? 'Sign in' : authMode === 'signup' ? 'Create account' : 'Send recovery instructions'}</button>{authMode === 'signin' && <button className="auth-recovery" onClick={() => setAuthMode('recovery')}>Forgot password?</button>}<small className="auth-security">Protected with Argon2id hashing and secure sessions</small></motion.div></div>}
+      {authOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false) }}><motion.div className="auth-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={20} /></button><div className="brand auth-brand"><div className="brand-mark"><span /></div><div><strong>ResQ</strong><small>KENYA</small></div></div>{authMode !== 'reset' && <div className="auth-tabs"><button className={authMode === 'signin' ? 'active' : ''} onClick={() => setAuthMode('signin')}>Sign in</button><button className={authMode === 'signup' ? 'active' : ''} onClick={() => setAuthMode('signup')}>Create account</button></div>}<h2>{authMode === 'signin' ? 'Welcome back' : authMode === 'signup' ? 'Create your ResQ account' : authMode === 'reset' ? 'Choose a new password' : 'Recover account'}</h2>{authMode === 'signin' && <><label>Account type<select value={authRole} onChange={(event) => setAuthRole(event.target.value as 'USER' | 'DISPATCHER' | 'RESPONDER' | 'ADMIN')}><option value="USER">Public user</option><option value="DISPATCHER">Dispatcher</option><option value="RESPONDER">Ambulance responder</option><option value="ADMIN">Super administrator</option></select></label><p className="role-access-note">{authRole === 'USER' ? 'Access personal SOS, medical profile and emergency history.' : authRole === 'DISPATCHER' ? 'Access incident operations and dispatch management.' : authRole === 'RESPONDER' ? 'Access assigned ambulance response workflows.' : 'Access providers, users, counties and system audit logs.'}</p></>}{authMode === 'signup' && <><label>Full name<input value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="Emmanuel Asuva" /></label><label>Phone number<input value={authPhone} onChange={(event) => setAuthPhone(event.target.value)} placeholder="2547..." /></label></>}{authMode !== 'reset' && <label>Email address<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com" /></label>}{(authMode === 'signin' || authMode === 'signup') && <label>Password<div className="password-input-wrap"><input type={authPasswordVisible ? 'text' : 'password'} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder={authMode === 'signup' ? 'At least 12 characters' : 'Your password'} /><button type="button" aria-label={authPasswordVisible ? 'Hide password' : 'Show password'} onClick={() => setAuthPasswordVisible(value => !value)}>{authPasswordVisible ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label>}{authMode === 'reset' && <><label>New password<div className="password-input-wrap"><input type={resetPasswordVisible ? 'text' : 'password'} value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} placeholder="At least 12 characters" /><button type="button" aria-label={resetPasswordVisible ? 'Hide password' : 'Show password'} onClick={() => setResetPasswordVisible(value => !value)}>{resetPasswordVisible ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></label><label>Confirm new password<input type="password" value={resetPasswordConfirm} onChange={(event) => setResetPasswordConfirm(event.target.value)} placeholder="Repeat new password" /></label></>}<button className="confirm-sos" disabled={authLoading} onClick={submitAuth}>{authLoading ? 'Please wait...' : authMode === 'signin' ? 'Sign in' : authMode === 'signup' ? 'Create account' : authMode === 'reset' ? 'Reset password' : 'Send reset link'}</button>{authMode === 'signin' && <button className="auth-recovery" onClick={() => setAuthMode('recovery')}>Forgot password?</button>}<small className="auth-security">Passwords are hashed with Argon2id; reset links expire after 30 minutes.</small></motion.div></div>}
 
       {sosOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSosOpen(false) }}><motion.div className="sos-modal" initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><button className="modal-close" onClick={() => setSosOpen(false)}><X size={20} /></button><div className="modal-alert-icon">!</div><p className="eyebrow">NEW EMERGENCY REPORT</p><h2>What happened?</h2><div className="incident-types">{['Medical emergency', 'Road accident', 'Fire', 'Security threat'].map(type => <button key={type} className={selectedType === type ? 'selected' : ''} onClick={() => setSelectedType(type)}>{type}</button>)}</div><textarea value={incidentDetails} onChange={(event) => setIncidentDetails(event.target.value)} placeholder="Add details (optional)" /><label className="capture-button"><Camera size={16} /> Capture incident photo<input type="file" accept="image/*" capture="environment" onChange={(event) => void captureIncidentPhoto(event.target.files?.[0])} /></label>{incidentPhoto && <img className="capture-preview" src={incidentPhoto} alt="Captured incident" />}<button className="confirm-sos" onClick={submitIncident}>Submit emergency report</button><small>Direct emergency calls remain available when immediate help is needed.</small></motion.div></div>}
 

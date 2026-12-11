@@ -39,23 +39,36 @@ JWT_SECRET=<long randomly generated secret>
 CLIENT_ORIGIN=https://<your-render-service>.onrender.com
 VITE_API_URL=
 VITE_GOOGLE_MAPS_API_KEY=<optional browser-restricted Google key>
+RESEND_API_KEY=<Resend API key>
+EMAIL_FROM=ResQ Kenya <accounts@your-verified-domain.example>
+PUBLIC_APP_URL=https://resq-kenya.onrender.com
 NODE_ENV=production
 ```
 
 Do not commit real database passwords or API keys.
 
+## Password reset email
+
+Password recovery uses Resend. Verify the sender domain in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM` in Render. Reset links are single-use and expire after 30 minutes. The Prisma schema must be applied so the `PasswordResetToken` table exists.
+
 ## 4. Build and migration behavior
 
-The initial Supabase schema is applied manually or through a one-off Render migration job. The build command is:
+The build command is:
 
 ```sh
-npm install && npm run db:generate && npm run build && npm run deploy:migrate
+npm install && npm run db:generate && npm run build
 ```
 
 The start command is:
 
 ```sh
 npm start
+```
+
+After the Render service has the correct Supabase connection variables, apply the schema from the Render Shell:
+
+```sh
+npm run deploy:migrate
 ```
 
 The Express server serves the React `dist` directory and the `/api` endpoints from one HTTPS origin.
@@ -70,6 +83,10 @@ https://<your-render-service>.onrender.com/
 ```
 
 A healthy database response should show `database: configured`.
+
+## Password reset
+
+Password reset emails use Resend. Verify a sender domain in Resend and configure `RESEND_API_KEY`, `EMAIL_FROM`, and `PUBLIC_APP_URL` in Render. Recovery responses are generic to avoid confirming whether an email belongs to an account. Reset tokens are stored hashed, expire after 30 minutes, and are single-use. The Supabase schema must include `PasswordResetToken` for reset completion.
 
 ## 6. Google Maps
 
