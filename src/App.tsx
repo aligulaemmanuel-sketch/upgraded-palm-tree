@@ -33,10 +33,50 @@ const calls = [
 ]
 
 const firstAid = [
-  ['Cardiac arrest', 'CPR & AED guidance', HeartPulse],
-  ['Severe bleeding', 'Pressure & wound care', Cross],
-  ['Road accidents', 'Scene safety', ShieldAlert],
-  ['Burns', 'Cooling & protection', Flame],
+  {
+    title: 'Cardiac arrest', detail: 'CPR & AED guidance', Icon: HeartPulse,
+    warning: 'Call emergency services first. Do not delay CPR for a detailed check.',
+    steps: [
+      'Check for danger and ask the person to respond.',
+      'Call 112 or 922 immediately and ask for an AED.',
+      'Check breathing. If they are not breathing normally, start CPR.',
+      'Push hard and fast in the centre of the chest, about 100–120 times per minute.',
+      'Continue CPR until help arrives, an AED is ready, or the person responds.'
+    ]
+  },
+  {
+    title: 'Severe bleeding', detail: 'Pressure & wound care', Icon: Cross,
+    warning: 'Do not remove embedded objects. Avoid direct handling of blood when protective gloves are available.',
+    steps: [
+      'Move away from immediate danger and call 112 or 922 if bleeding is severe.',
+      'Apply firm, continuous pressure over the wound with clean cloth or gauze.',
+      'Do not lift the cloth to check. Add another layer if blood soaks through.',
+      'If possible, keep the injured area still and raise it above heart level.',
+      'Keep pressure until professional help takes over or bleeding stops.'
+    ]
+  },
+  {
+    title: 'Road accidents', detail: 'Scene safety', Icon: ShieldAlert,
+    warning: 'Never enter a dangerous traffic area, vehicle fire, or unstable scene before it is made safe.',
+    steps: [
+      'Protect yourself first: stop in a safe position and switch on hazards.',
+      'Call 112 or 999 and provide the exact location and number of injured people.',
+      'Do not move an injured person unless fire, traffic, or another immediate danger requires it.',
+      'Control severe bleeding with firm pressure and keep the person warm and calm.',
+      'Do not give food or drink to an unconscious or seriously injured person.'
+    ]
+  },
+  {
+    title: 'Burns', detail: 'Cooling & protection', Icon: Flame,
+    warning: 'Do not use ice, grease, toothpaste, or tight dressings on a burn.',
+    steps: [
+      'Move away from the heat source and remove clocks or jewellery only if they come off easily.',
+      'Cool the burn under cool running water for at least 20 minutes.',
+      'Cover it loosely with clean, non-fluffy cloth or cling film placed without stretching.',
+      'Do not burst blisters or apply creams unless advised by a professional.',
+      'Call 112 or 999 for burns to the face, airway, hands, feet, genitals, or large areas.'
+    ]
+  },
 ]
 
 const viewVariants = {
@@ -53,6 +93,7 @@ function App() {
   const [incidentDetails, setIncidentDetails] = useState('')
   const [incidentPhoto, setIncidentPhoto] = useState<string | undefined>()
   const [selectedAid, setSelectedAid] = useState<string | null>(null)
+  const [aidStep, setAidStep] = useState(0)
   const [capturedAidImages, setCapturedAidImages] = useState<Record<string, string>>({})
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'recovery'>('signin')
@@ -197,6 +238,19 @@ function App() {
   }, [selectedCounty])
 
   useEffect(() => {
+    const token = localStorage.getItem('resq-session-token')
+    if (!token) return
+    fetch(`${apiBaseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(response => { if (!response.ok) throw new Error('expired') })
+      .catch(() => {
+        localStorage.removeItem('resq-session-token')
+        localStorage.removeItem('resq-session-user')
+        setSessionUser(null)
+        setLandingOpen(true)
+      })
+  }, [])
+
+  useEffect(() => {
     void offlineDb.firstAidImages.toArray().then(images => {
       setCapturedAidImages(Object.fromEntries(images.map(image => [image.topic, image.dataUrl])))
     })
@@ -292,10 +346,13 @@ function App() {
       localStorage.setItem('resq-session-token', result.token)
       localStorage.setItem('resq-session-user', JSON.stringify(result.user))
       setSessionUser(result.user)
+      localStorage.setItem('resq-last-login', new Date().toISOString())
       setLandingOpen(false)
       setAuthOpen(false)
       setAuthPassword('')
-      notify(authMode === 'signup' ? 'Account created' : 'Signed in')
+      notify(result.persistence === 'session-only'
+        ? 'Account ready for this session only. Database connection needs setup.'
+        : authMode === 'signup' ? 'Account created' : 'Signed in')
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Authentication failed')
     } finally {
@@ -596,7 +653,7 @@ function App() {
 
         {view === 'nearby' && <section className="content secondary-view"><div className="page-heading"><div><p className="eyebrow">LOCATION SERVICES</p><h1>Nearby emergency help</h1></div></div><div className="county-toolbar"><label>County<select value={selectedCounty} onChange={(event) => setSelectedCounty(event.target.value)}>{kenyaCounties.map(county => <option key={county}>{county}</option>)}</select></label><label>Search<input value={countyQuery} onChange={(event) => setCountyQuery(event.target.value)} placeholder="Hospital or provider" /></label></div><div className="search-bar"><Search size={16} /><input placeholder="Search hospitals, ambulance or fire services" /><button>Search</button></div><div className="facility-list">{facilities.filter(item => !selectedCounty || item.address.includes(selectedCounty) || item.address.includes('regional') || item.address.includes('Nairobi')).filter(item => !countyQuery || `${item.name} ${item.address}`.toLowerCase().includes(countyQuery.toLowerCase())).map(item => <article className="facility-card" key={item.name}><div className="facility-icon"><Cross size={18} /></div><div><strong>{item.name}</strong><p>{item.type} · {item.address}</p><span className="distance">{item.status}</span></div>{/^\+|^\d/.test(item.status) ? <a className="facility-call" href={`tel:${item.status.replace(/[^+0-9]/g, '')}`} aria-label={`Call ${item.name}`}><Phone size={15} /></a> : <button className="map-locate"><Navigation size={15} /></button>}</article>)}</div></section>}
 
-        {view === 'firstaid' && <section className="content secondary-view"><div className="page-heading"><div><p className="eyebrow">FIRST AID & EMERGENCY EDUCATION</p><h1>What can we help you with?</h1></div></div><div className="firstaid-grid">{firstAid.map((item) => { const [title, detail, Icon] = item as [string, string, typeof HeartPulse]; return <motion.button whileHover={{ y: -3 }} className="firstaid-card" key={title} onClick={() => setSelectedAid(title)}>{capturedAidImages[title] ? <img className="firstaid-preview" src={capturedAidImages[title]} alt={`${title} captured reference`} /> : <div className="aid-icon"><Icon size={20} /></div>}<strong>{title}</strong><small>{detail}</small></motion.button> })}</div></section>}
+        {view === 'firstaid' && <section className="content secondary-view"><div className="page-heading"><div><p className="eyebrow">FIRST AID & EMERGENCY EDUCATION</p><h1>What can we help you with?</h1></div></div><div className="firstaid-grid">{firstAid.map(({ title, detail, Icon }) => <motion.button whileHover={{ y: -3 }} className="firstaid-card" key={title} onClick={() => setSelectedAid(title)}>{capturedAidImages[title] ? <img className="firstaid-preview" src={capturedAidImages[title]} alt={`${title} captured reference`} /> : <div className="aid-icon"><Icon size={20} /></div>}<strong>{title}</strong><small>{detail}</small></motion.button>)}</div></section>}
 
         {view === 'calls' && <section className="content secondary-view"><div className="page-heading"><div><p className="eyebrow">VERIFIED NUMBERS</p><h1>Emergency calls</h1></div></div><div className="calls-grid">{calls.map(([name, number, detail]) => <article className="call-card" key={number}><div className="service-icon ambulance"><Phone size={15} /></div><div><strong>{number}</strong><p>{name}<br />{detail}</p></div><a href={`tel:${number}`}><Phone size={15} /></a></article>)}</div><p className="verification-note">Directory entries must be verified with providers before operational use. Calling a number does not confirm current vehicle availability.</p></section>}
 

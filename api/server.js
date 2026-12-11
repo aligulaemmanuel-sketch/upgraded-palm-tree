@@ -14,6 +14,7 @@ const projectDirectory = path.resolve(serverDirectory, '..')
 const distDirectory = path.join(projectDirectory, 'dist')
 
 const jwtSecret = process.env.JWT_SECRET || 'resq-development-secret-change-in-production'
+const databaseFallbackCodes = new Set(['P1000', 'P1001', 'P1002', 'P1003', 'P1008', 'P1010', 'P1011', 'P1013', 'P1014', 'P1017', 'P2021', 'P2022'])
 const demoUsers = []
 const demoIncidents = []
 const demoAuditLogs = []
@@ -154,7 +155,8 @@ app.post('/api/auth/register', async (request, response) => {
     addAudit('USER_REGISTERED', 'User', user.id, user.id)
     response.status(201).json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
-    if (error?.code === 'P2021' || error?.code === 'P1001' || error?.code === 'P1003') {
+    if (error?.code === 'P2002') return response.status(409).json({ error: 'An account already exists for this email or phone number' })
+    if (databaseFallbackCodes.has(error?.code)) {
       if (demoUsers.some(existing => existing.email === parsed.data.email.toLowerCase())) {
         return response.status(409).json({ error: 'An account already exists for this email' })
       }
@@ -172,8 +174,8 @@ app.post('/api/auth/register', async (request, response) => {
       addAudit('USER_REGISTERED_OFFLINE_FALLBACK', 'User', user.id, user.id, { database: 'unavailable' })
       return response.status(201).json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role }, persistence: 'session-only' })
     }
-    console.error(error)
-    response.status(500).json({ error: 'Unable to create account' })
+    console.error('Registration failed:', error?.code || error?.name || 'unknown error')
+    response.status(503).json({ error: 'Account storage is unavailable. Check the Supabase connection and schema, then retry.' })
   }
 })
 
@@ -197,7 +199,7 @@ app.post('/api/auth/login', async (request, response) => {
     addAudit('USER_LOGIN', 'User', user.id, user.id)
     response.json({ token: createToken(user), user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } })
   } catch (error) {
-    if (error?.code === 'P2021' || error?.code === 'P1001' || error?.code === 'P1003') {
+    if (databaseFallbackCodes.has(error?.code)) {
       const fallbackUser = demoUsers.find(existing => existing.email === parsed.data.email.toLowerCase())
       if (!fallbackUser || !(await argon2.verify(fallbackUser.passwordHash, parsed.data.password))) {
         return response.status(401).json({ error: 'Account is not available in session-only mode. Create an account again.' })
@@ -208,8 +210,8 @@ app.post('/api/auth/login', async (request, response) => {
       addAudit('USER_LOGIN_OFFLINE_FALLBACK', 'User', fallbackUser.id, fallbackUser.id, { database: 'unavailable' })
       return response.json({ token: createToken(fallbackUser), user: { id: fallbackUser.id, fullName: fallbackUser.fullName, email: fallbackUser.email, role: fallbackUser.role }, persistence: 'session-only' })
     }
-    console.error(error)
-    response.status(500).json({ error: 'Unable to complete login' })
+    console.error('Login failed:', error?.code || error?.name || 'unknown error')
+    response.status(503).json({ error: 'Account storage is unavailable. Check the Supabase connection and schema, then retry.' })
   }
 })
 
